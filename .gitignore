@@ -3,4 +3,5 @@ dist
 *.local
 .DS_Store
 Thumbs.db
-.claude/
+.*/
+!.github/
