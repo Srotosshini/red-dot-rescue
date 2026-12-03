@@ -431,14 +431,13 @@ export class Menu {
     this.set.highlight(this.view === 'post' || this.view === 'tag' ? this.hover : null, dt)
 
     // the kittens: the one on the post goes where the dot is; the two on the
-    // grass watch the dot, or the kitten up the post when there is no dot
+    // grass follow it with their faces, or look at you when there is no dot
     const L = this.laser
     const dotW = L.active ? _dotW.set(L.x, L.y, L.z) : null
     const dotL = dotW ? this.set.group.worldToLocal(_dotL.copy(dotW)) : null
     const eyeW = _eyeW.copy(this.cam.camera.position)
     this.cat.update(dt, { hover: this.view === 'post' ? this.hover : null, dotW, eyeW, toy: this.set.toy, reduced: this.reduced })
-    const catW = this.cat.worldCentre(_catW)
-    for (const w of this.watchers) w.update(dt, { dot: dotL, dotW, lookW: catW })
+    for (const w of this.watchers) w.update(dt, { dot: dotL, dotW, eyeW })
 
     if (this.sound.ctx) {
       const at = this.laser.active ? this.laser : this.set.group.position

@@ -10,6 +10,10 @@ import { clamp } from '../core/mathx.js'
 
 export const BONE = { root: 0, body: 1, head: 2, earL: 3, earR: 4, legFL: 5, legFR: 6, legBL: 7, legBR: 8, tail: 9 }
 const TAIL = 5
+// kitten proportions: a head too big for the body, on short legs
+const BIG_HEAD = 1.3
+const LEG = 0.125
+const ARM_REACH = 0.17 / LEG // the menu's post was measured for longer arms
 
 export const kittenMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
 export const eyeMaterial = new THREE.MeshBasicMaterial({ vertexColors: true })
@@ -17,9 +21,12 @@ export const eyeMaterial = new THREE.MeshBasicMaterial({ vertexColors: true })
 export const eyeShineMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(4, 4, 4) })
 for (const m of [kittenMaterial, eyeMaterial, eyeShineMaterial]) m.userData.shared = true
 
-const _q = new THREE.Quaternion()
+const MOUTH = '#5a3a40'
+const EYE_RIM = '#1d1a17'
+const PUPIL = '#15121a'
+
 const _e = new THREE.Euler()
-const Z = new THREE.Vector3(0, 0, 1)
+const _fur = new THREE.Color()
 
 // ---- coat ------------------------------------------------------------------
 // Paints one face. `part` says which body part it is; positions are in the
@@ -28,9 +35,9 @@ function coatColour(g, part, p, n, J, seg, out) {
   const col = g.colours
   const bz = p.z
   const by = p.y - J.bodyY
-  const hx = p.x - J.head.x
-  const hy = p.y - J.head.y
-  const hz = p.z - J.head.z
+  const hx = (p.x - J.head.x) / BIG_HEAD
+  const hy = (p.y - J.head.y) / BIG_HEAD
+  const hz = (p.z - J.head.z) / BIG_HEAD
   const under = (part === 'body' || part === 'chest') && n.y < -0.35
   const chest = (part === 'body' || part === 'chest') && bz > 0.07 && by < 0.03 && n.z > -0.2
   const paw = part === 'paw'
@@ -99,19 +106,19 @@ export function buildKitten(g, { shine = false } = {}) {
   const rand = makeRng((g.seed ^ 0x9e3779b9) >>> 0)
   const P = new Poly(rand, { skinned: true })
   const w = g.chonk
-  const hs = g.head
-  const L = 0.17 * g.legs
+  const hs = g.head * BIG_HEAD
+  const L = LEG * g.legs
   const bodyY = L + 0.045
   const J = {
     bodyY,
     body: new THREE.Vector3(0, bodyY, 0),
     neck: new THREE.Vector3(0, bodyY + 0.075, 0.15),
-    head: new THREE.Vector3(0, bodyY + 0.165, 0.205),
+    head: new THREE.Vector3(0, bodyY + 0.18, 0.185),
     shoulder: new THREE.Vector3(0.068 * w, L + 0.005, 0.105),
     hip: new THREE.Vector3(0.072 * w, L + 0.005, -0.115),
     tail: new THREE.Vector3(0, bodyY + 0.035, -0.215),
   }
-  const ear = (sx) => new THREE.Vector3(sx * 0.07 * hs, J.head.y + 0.085 * hs, J.head.z - 0.012)
+  const ear = (sx) => new THREE.Vector3(sx * 0.08 * hs, J.head.y + 0.058 * hs, J.head.z - 0.012)
   J.earL = ear(1)
   J.earR = ear(-1)
   let seg = 0
@@ -131,15 +138,20 @@ export function buildKitten(g, { shine = false } = {}) {
   // head
   P.bone = BONE.head
   const H = J.head
-  P.ico(0.13, 1, { at: [H.x, H.y, H.z], scale: [1.12 * hs, 0.94 * hs, hs], paint: paint('head'), vary: 0.03 })
-  for (const sx of [-1, 1])
-    P.ico(0.052, 0, { at: [sx * 0.062 * hs, H.y - 0.034 * hs, H.z + 0.05 * hs], scale: [1.1, 0.9, 1], paint: paint('head'), vary: 0.03 })
-  P.ico(0.047, 0, { at: [0, H.y - 0.042 * hs, H.z + 0.1 * hs], scale: [1.3, 0.75, 0.95], paint: paint('muzzle'), vary: 0.02 })
-  P.cone(0.019, 0.022, 3, { at: [0, H.y - 0.017 * hs, H.z + 0.142 * hs], rot: [Math.PI / 2 + 0.35, 0, Math.PI], color: g.nose, vary: 0 })
+  P.ico(0.13, 2, { at: [H.x, H.y, H.z], scale: [1.12 * hs, 0.86 * hs, hs], paint: paint('head'), vary: 0.02 })
+  // round cheeks, two whisker pads, a button nose and a small smile
+  for (const sx of [-1, 1]) {
+    P.ico(0.052 * hs, 1, { at: [sx * 0.074 * hs, H.y - 0.048 * hs, H.z + 0.04 * hs], scale: [1.1, 0.85, 1], paint: paint('head'), vary: 0.02 })
+    P.ico(0.03 * hs, 1, { at: [sx * 0.02 * hs, H.y - 0.05 * hs, H.z + 0.108 * hs], scale: [1.05, 0.8, 0.9], paint: paint('muzzle'), vary: 0.01 })
+    P.add(new THREE.TorusGeometry(0.0095 * hs, 0.0019 * hs, 4, 6, Math.PI), {
+      at: [sx * 0.0095 * hs, H.y - 0.05 * hs, H.z + 0.135 * hs], rot: [0.12, 0, Math.PI], color: MOUTH, vary: 0,
+    })
+  }
+  P.ico(0.0115 * hs, 1, { at: [0, H.y - 0.035 * hs, H.z + 0.134 * hs], scale: [1.25, 0.8, 0.8], color: g.nose, vary: 0 })
 
   // ears: three-sided cones turned so one face looks forward (that face gets the pink)
-  const eh = 0.105 * g.ears
-  const er = 0.058 * g.ears
+  const eh = 0.16 * g.ears
+  const er = 0.1 * g.ears
   for (const [sx, bone, at] of [[1, BONE.earL, J.earL], [-1, BONE.earR, J.earR]]) {
     P.bone = bone
     _e.set(-0.12, 0, -sx * 0.32)
@@ -154,8 +166,8 @@ export function buildKitten(g, { shine = false } = {}) {
   for (const [bone, j, sx] of legs) {
     P.bone = bone
     const x = sx * j.x
-    P.cyl(0.034, 0.029, L, 5, { at: [x, j.y - L / 2, j.z], paint: paint('leg'), vary: 0.03 })
-    P.ico(0.034, 0, { at: [x, 0.022, j.z + 0.012], scale: [1, 0.62, 1.3], paint: paint('paw'), vary: 0.02 })
+    P.cyl(0.042, 0.037, L, 6, { at: [x, j.y - L / 2, j.z], paint: paint('leg'), vary: 0.03 })
+    P.ico(0.046, 1, { at: [x, 0.026, j.z + 0.014], scale: [1, 0.6, 1.2], paint: paint('paw'), vary: 0.02 })
     if (bone >= BONE.legBL)
       P.ico(0.062, 0, { at: [x * 1.06, j.y + 0.005, j.z - 0.005], scale: [0.85 * w, 1.1, 1.15], paint: paint('haunch'), vary: 0.03 })
   }
@@ -202,46 +214,65 @@ export function buildKitten(g, { shine = false } = {}) {
   mesh.receiveShadow = true
   mesh.frustumCulled = false
 
-  // ---- eyes: unlit discs on a pivot, so a blink squashes them in place
+  // ---- eyes: unlit, curved to the face, on a pivot so a blink squashes them in
+  // place. Big, low and wide apart, and nearly all pupil: that is most of what
+  // makes a kitten look like a kitten (slit pupils make it look like a snake).
   const E = new Poly(rand)
-  const R = new THREE.Vector3(0.13 * 1.12 * hs, 0.13 * 0.94 * hs, 0.13 * hs)
-  const spots = []
-  for (const sx of [1, -1]) {
-    const dir = new THREE.Vector3(sx * 0.43, 0.15, 0.89).normalize()
-    const t = 1 / Math.sqrt((dir.x / R.x) ** 2 + (dir.y / R.y) ** 2 + (dir.z / R.z) ** 2)
-    const s = dir.clone().multiplyScalar(t)
-    const normal = new THREE.Vector3(s.x / R.x ** 2, s.y / R.y ** 2, s.z / R.z ** 2).normalize()
-    spots.push({ sx, at: s.add(H), normal })
-  }
-  const pivotAt = new THREE.Vector3(0, spots[0].at.y, spots[0].at.z)
-  for (const { sx, at, normal } of spots) {
-    _q.setFromUnitVectors(Z, normal)
-    _e.setFromQuaternion(_q)
-    const rot = [_e.x, _e.y, _e.z]
-    const base = at.clone().sub(pivotAt).addScaledVector(normal, 0.004)
+  const R = new THREE.Vector3(0.13 * 1.12 * hs, 0.13 * 0.86 * hs, 0.13 * hs)
+  const spots = [1, -1].map((sx) => {
+    const normal = new THREE.Vector3(sx * 0.5, -0.1, 0.86).normalize()
+    const side = new THREE.Vector3(0, 1, 0).cross(normal).normalize()
+    return { sx, normal, side, up: normal.clone().cross(side) }
+  })
+  // a point on the face in this direction, `lift` times as far out as the fur
+  const onFace = (dir, lift) => dir.multiplyScalar(lift / Math.sqrt((dir.x / R.x) ** 2 + (dir.y / R.y) ** 2 + (dir.z / R.z) ** 2))
+  const pivotAt = onFace(spots[0].normal.clone(), 1).setX(0).add(H)
+  const lids = new Poly(rand)
+  for (const { sx, normal, side, up } of spots) {
     const iris = sx > 0 ? g.eyes.left : g.eyes.right
-    const put = (geo, offset, color, scale = 1) => {
-      const p = base.clone().addScaledVector(normal, offset.z)
-      p.x += offset.x
-      p.y += offset.y
-      E.add(geo, { at: [p.x, p.y, p.z], rot, scale, color, vary: 0 })
+    // x, y and the radii are fractions of the head's size
+    const put = (x, y, rx, ry, lift, color, sides = 16) => {
+      const geo = new THREE.CircleGeometry(1, sides)
+      const at = geo.attributes.position
+      for (let i = 0; i < at.count; i++) {
+        const p = normal.clone().addScaledVector(side, x + at.getX(i) * rx).addScaledVector(up, y + at.getY(i) * ry)
+        onFace(p, lift).add(H).sub(pivotAt)
+        at.setXYZ(i, p.x, p.y, p.z)
+      }
+      E.add(geo, { color, vary: 0 })
     }
-    put(new THREE.CircleGeometry(0.031, 8), { x: 0, y: 0, z: 0 }, iris)
-    put(new THREE.CircleGeometry(0.0125, 6), { x: 0, y: -0.001, z: 0.0015 }, '#110f14', [0.62, 1.45, 1])
-    put(new THREE.CircleGeometry(0.008, 5), { x: -sx * 0.007, y: 0.01, z: 0.003 }, '#ffffff')
-    put(new THREE.CircleGeometry(0.0042, 4), { x: sx * 0.006, y: -0.008, z: 0.003 }, '#ffffff')
+    put(0, 0, 0.235, 0.26, 1.02, EYE_RIM)
+    put(0, 0, 0.217, 0.24, 1.035, '#' + colour(iris).clone().multiplyScalar(0.72).getHexString())
+    put(0, 0, 0.18, 0.203, 1.05, PUPIL)
+    put(-0.05, 0.08, 0.088, 0.095, 1.065, '#ffffff', 10)
+    put(0.065, -0.085, 0.045, 0.045, 1.065, '#ffffff', 8)
+    // closed, an eye is a happy curve, light on dark fur and dark on light
+    coatColour(g, 'head', onFace(normal.clone(), 1).add(H), normal, J, 0, _fur)
+    const lid = _fur.r * 0.3 + _fur.g * 0.6 + _fur.b * 0.1 < 0.08 ? '#d9c3a8' : EYE_RIM
+    const arc = new THREE.RingGeometry(0.17, 0.215, 12, 1, Math.PI * 0.1, Math.PI * 0.8)
+    const at = arc.attributes.position
+    for (let i = 0; i < at.count; i++) {
+      const p = normal.clone().addScaledVector(side, at.getX(i)).addScaledVector(up, at.getY(i) * 0.8 - 0.09)
+      onFace(p, 1.035).add(H).sub(J.neck)
+      at.setXYZ(i, p.x, p.y, p.z)
+    }
+    lids.add(arc, { color: lid, vary: 0 })
   }
   const eyesMesh = new THREE.Mesh(E.build(), shine ? eyeShineMaterial : eyeMaterial)
   const eyes = new THREE.Object3D()
   eyes.position.copy(pivotAt).sub(J.neck)
   eyes.add(eyesMesh)
-  bones[BONE.head].add(eyes)
+  const closed = new THREE.Mesh(lids.build(), eyeMaterial)
+  closed.visible = false
+  eyesMesh.geometry.addEventListener('dispose', () => closed.geometry.dispose())
+  bones[BONE.head].add(eyes, closed)
 
   return {
     mesh,
     bones,
     rest: bones.map((b) => b.position.clone()),
     eyes,
+    closed,
     eyesMesh,
     joints: J,
     setShine(on) {
@@ -283,7 +314,7 @@ export function poseKitten(rig, a) {
 
   // root: bob, crouch, settling down, squash and stretch
   const bob = Math.abs(Math.sin(a.phase)) * 0.018 * stride * (1 - a.run * 0.6) + Math.max(0, Math.sin(a.phase * 2)) * 0.016 * a.run * stride
-  const rootY = (bob - 0.05 * a.crouch - 0.03 * a.sit - 0.088 * a.loaf - 0.17 * a.swim + 0.035 * a.arch) * (1 - post)
+  const rootY = (bob - 0.05 * a.crouch - 0.03 * a.sit - (LEG - 0.082) * a.loaf - 0.17 * a.swim + 0.035 * a.arch) * (1 - post)
   b[0].position.set(r[0].x, r[0].y + rootY, r[0].z)
   const sq = clamp(a.squash, -0.4, 0.4)
   b[0].scale.set(1 + sq * 0.5, 1 - sq * (1 - post) + sq * 0.5 * post, 1 + sq * 0.5 * (1 - post) - sq * post)
@@ -325,7 +356,7 @@ export function poseKitten(rig, a) {
       if (front) {
         // hanging: arms stretched straight up, paws curled over the rim; clinging: up and into the rope
         hx = (-1.4 + 0.18 * step) * w + (-1.15 + 0.38 * step) * (1 - w)
-        hs = 1.28 * w + (0.92 + 0.1 * step) * (1 - w)
+        hs = (1.28 * w + (0.92 + 0.1 * step) * (1 - w)) * ARM_REACH
       } else {
         // hanging: legs dangle and kick; clinging: bent, feet in the rope below
         const kick = Math.sin(t * 2.6 + k * Math.PI) * a.kick
@@ -359,7 +390,10 @@ export function poseKitten(rig, a) {
   }
 
   // eyes
-  rig.eyes.scale.y = 1 - 0.9 * clamp(Math.max(a.blink, a.eyesClosed), 0, 1)
+  const shut = clamp(Math.max(a.blink, a.eyesClosed), 0, 1)
+  rig.eyes.scale.y = 1 - 0.9 * shut
+  rig.closed.visible = shut > 0.7
+  rig.eyes.visible = !rig.closed.visible
 
   // tail: a resting curve, a happy question mark, wrapped around when settled
   const up = clamp(a.tailUp, 0, 1)
@@ -385,23 +419,35 @@ export function poseKitten(rig, a) {
   }
 }
 
-// Turn the head toward a point in the world, as far round as a neck goes.
-// Runs after poseKitten and blends over the head it set, so it works in any
-// pose, including nose-up on a post.
-const _inv = new THREE.Matrix4()
+// Turn the head toward a point in the world, crown up. Runs after poseKitten
+// and blends over the head it set, so it works in any pose, including nose-up
+// on a post. `reach` is how far round from the way the kitten faces it may
+// turn (leave it out on the post, where "ahead" is straight up).
 const _to = new THREE.Vector3()
+const _side = new THREE.Vector3()
+const _up = new THREE.Vector3()
+const _basis = new THREE.Matrix4()
 const _look = new THREE.Quaternion()
-const _still = new THREE.Quaternion()
-export function aimHead(rig, target, amount = 1, reach = 1.7) {
+const _base = new THREE.Quaternion()
+export function aimHead(rig, target, amount = 1, reach = null) {
   const head = rig.bones[BONE.head]
-  const body = rig.bones[BONE.body]
-  body.updateWorldMatrix(true, false)
-  _to.copy(target).applyMatrix4(_inv.copy(body.matrixWorld).invert()).sub(head.position)
+  head.parent.updateWorldMatrix(true, false)
+  head.parent.localToWorld(_to.copy(head.position))
+  _to.subVectors(target, _to)
   if (_to.lengthSq() < 1e-8) return
   _to.normalize()
-  const angle = Z.angleTo(_to)
-  _look.setFromUnitVectors(Z, _to)
-  if (angle > reach) _look.slerp(_still, 1 - reach / angle)
+  if (reach !== null) {
+    rig.mesh.getWorldQuaternion(_base)
+    _to.applyQuaternion(_look.copy(_base).invert())
+    const yaw = clamp(Math.atan2(_to.x, _to.z), -reach, reach)
+    const pitch = clamp(Math.asin(clamp(_to.y, -1, 1)), -0.4, 0.5)
+    _to.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).applyQuaternion(_base)
+  }
+  _side.set(0, 1, 0).cross(_to)
+  if (_side.lengthSq() < 1e-6) return
+  _side.normalize()
+  _basis.makeBasis(_side, _up.crossVectors(_to, _side), _to)
+  _look.setFromRotationMatrix(_basis).premultiply(head.parent.getWorldQuaternion(_base).invert())
   head.quaternion.slerp(_look, amount)
 }
 

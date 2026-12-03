@@ -9,7 +9,7 @@
 // the camera), a height (y, the middle of its body) and how much it is hanging
 // from the rim rather than clinging to the rope (hang).
 import * as THREE from 'three'
-import { buildKitten, newPose, poseKitten, aimHead, kittenMaterial } from '../game/kitten-model.js'
+import { BONE, buildKitten, newPose, poseKitten, aimHead, kittenMaterial } from '../game/kitten-model.js'
 import { makeGenome } from '../game/genome.js'
 import { makeRng } from '../core/rng.js'
 import { clamp, damp, lerp, smooth, easeInOut, Spring } from '../core/mathx.js'
@@ -29,6 +29,11 @@ const _w = new THREE.Vector3()
 
 // a point on the rope's surface, in the set's space
 const onPost = (phi, y, out = new THREE.Vector3()) => out.set(Math.sin(phi) * POST.r, y, Math.cos(phi) * POST.r)
+
+// Where to look to follow the dot without turning its back on you: a spot out
+// in front of the post, on the line from the camera to the dot.
+const _front = new THREE.Vector3()
+const towards = (dotW, eyeW) => (dotW ? _front.copy(eyeW).lerp(dotW, 0.55) : eyeW)
 
 function kitten(seed) {
   const g = makeGenome(seed, 'plain')
@@ -319,10 +324,10 @@ export class PostKitten {
     this.place()
     poseKitten(this.rig, P)
 
-    // and the head: on where it is about to land, on you, or on the dot
-    let look = dotW ?? eyeW
+    // and the head, over its shoulder: on where it is about to land, on you, or after the dot
+    let look = towards(dotW, eyeW)
     if (stare) look = eyeW
-    if (this.state === 'pounce' && this.landing) look = this.set.group.localToWorld(onPost(this.landing.phi - 0.2, this.landing.y, _v))
+    if (this.state === 'pounce' && this.landing) look = this.set.group.localToWorld(onPost(this.landing.phi - 0.2, this.landing.y, _v)).lerp(eyeW, 0.35)
     if (look) aimHead(this.rig, look, 0.9)
     this.puff.update(dt)
   }
@@ -515,8 +520,8 @@ export class WatchKitten {
     this.speed = 0
   }
 
-  // dot: the dot in the set's space; dotW, lookW: in the world
-  update(dt, { dot, dotW, lookW }) {
+  // dot: the dot in the set's space; dotW, eyeW: the dot and the camera, in the world
+  update(dt, { dot, dotW, eyeW }) {
     const P = this.pose
     this.t += dt
     P.time = this.t
@@ -542,6 +547,8 @@ export class WatchKitten {
     P.crouch = damp(P.crouch, this.swatT >= 0 ? 0.25 : 0, 12, dt)
     this.fidgets.update(dt, P)
     poseKitten(this.rig, P)
-    if (dotW ?? lookW) aimHead(this.rig, dotW ?? lookW, 0.85, 1.3)
+    aimHead(this.rig, towards(dotW, eyeW), 0.95, 0.9)
+    // and a slow, curious tilt of the head, one way and then the other
+    this.rig.bones[BONE.head].rotateZ(0.17 * Math.sin(this.t * 0.55))
   }
 }
