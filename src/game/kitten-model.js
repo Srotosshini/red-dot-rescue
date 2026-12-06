@@ -504,7 +504,8 @@ export function poseKitten(rig, a) {
     const wag = Math.sin(t * (3 + a.tailWag * 6) - s * 0.75) * a.tailWag * (0.25 + s * 0.12)
     const rz = wag + a.tailSway * (0.2 + s * 0.08) + (s > 0 ? curl * 0.5 : 0)
     bone.rotation.set(rx, 0, rz)
-    bone.scale.set(puff, 1, puff)
+    // the bones are chained, so the puff goes on the first and the rest inherit it
+    if (s === 0) bone.scale.set(puff, 1, puff)
   }
 }
 
