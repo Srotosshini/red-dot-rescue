@@ -10,9 +10,10 @@
 import * as THREE from 'three'
 import { strings } from '../strings.js'
 import { MenuCamera } from './menu-camera.js'
-import { PostSet } from './post-set.js'
+import { GRASS_CATS as MENU_CATS, PostSet } from './post-set.js'
 import { PHOTO } from './corkboard.js'
 import { PostKitten, WatchKitten } from './post-kitten.js'
+import { catSeed } from '../game/genome.js'
 import { Laser } from '../game/laser.js'
 import { LEVELS } from '../world/levels.js'
 
@@ -120,12 +121,9 @@ export class Menu {
     if (!this.set) {
       this.set = new PostSet()
       this.root.add(this.set.group)
-      // one on the post, two on the grass; the same three every time
-      this.cat = new PostKitten(87109, this.set)
-      this.watchers = [
-        new WatchKitten(285084, -1.0, 0.95, 0.55),
-        new WatchKitten(237570, 0.42, 1.12, -0.5, { swats: true }),
-      ]
+      // the real cats: Cyan up the post, everyone else on the grass round the box
+      this.cat = new PostKitten(catSeed('cyan'), this.set)
+      this.watchers = MENU_CATS.map(([id, x, z, heading, opts]) => new WatchKitten(catSeed(id), x, z, heading, opts))
       this.set.group.add(this.cat.group, this.cat.puff.mesh, ...this.watchers.map((w) => w.group))
       // its claws in the rope and its landings, heard from where it is
       this.cat.say = (kind, arg) => {

@@ -88,6 +88,17 @@ function backTexture(c) {
   return t
 }
 
+// where each of the other cats sits on the grass round the box: x, z (the
+// set's space), which way it faces, and how
+export const GRASS_CATS = [
+  ['piku', -1.7, 0.5, 0.75],
+  ['pieni', -0.95, 1.4, 0.4],
+  ['killua', 1.4, 1.3, -0.5, { swats: true }],
+  ['tigger', 0.42, 1.15, -0.4],
+  ['fizzy', 0.95, 1.5, -0.4],
+  ['miwa', 1.75, 0.9, -0.75],
+]
+
 // ---- the box ---------------------------------------------------------------
 function buildBox(rng) {
   const { w, d, h, wall } = BOX
@@ -504,7 +515,7 @@ export class PostSet {
     const toyRest = this.toy.anchor.clone().add(new THREE.Vector3(0, -this.toy.L - 0.26, 0))
     const tagTop = toyRest.clone().add(new THREE.Vector3(0, -Tag.openLen, 0))
     const tagMid = tagTop.clone().add(new THREE.Vector3(0, -TAG.h / 2 + (TAG_PX.hole / TAG_PX.h) * TAG.h, 0))
-    const kittens = [new THREE.Vector3(-1.0, 0, 0.95), new THREE.Vector3(-1.0, 0.45, 0.95)]
+    const kittens = GRASS_CATS.flatMap(([, x, z]) => [new THREE.Vector3(x, 0, z + 0.15), new THREE.Vector3(x, 0.55, z)])
     // what has to be in shot on any screen; a wide one also takes in the corkboard and the kittens on the grass
     const core = [
       ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3((x * BOX.w) / 2, 0, (z * BOX.d) / 2)),

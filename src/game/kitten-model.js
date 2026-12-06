@@ -27,6 +27,8 @@ const PUPIL = '#15121a'
 
 const _e = new THREE.Euler()
 const _fur = new THREE.Color()
+const _q = new THREE.Quaternion()
+const UP = new THREE.Vector3(0, 1, 0)
 
 // ---- coat ------------------------------------------------------------------
 // Paints one face. `part` says which body part it is; positions are in the
@@ -64,7 +66,16 @@ function coatColour(g, part, p, n, J, seg, out) {
     case 'bicolor':
       if (under || chest || paw || muzzle || (part === 'leg' && p.y < 0.1)) c = col.white
       if ((part === 'body' || part === 'haunch') && blob > 0.64) c = col.white
-      if (part === 'head' && hz > 0.065 && hy < 0.005) c = col.white
+      // a white muzzle and chin, and a white throat
+      if (part === 'head' && ((hz > 0.05 && hy < -0.03 && Math.abs(hx) < 0.075) || (hy < -0.07 && hz > -0.03))) c = col.white
+      break
+    case 'van':
+      // white, with a patch of tabby on the crown and the backs of the ears
+      c = col.white
+      if ((part === 'head' && hy > 0.012 - Math.max(0, -hz) * 0.2 && hz < 0.115 && Math.abs(hx) < 0.075 + hy * 0.9) || (part === 'ear' && n.z < 0.3)) {
+        c = Math.sin(hz * 70 + Math.abs(hx) * 30) > 0.3 ? col.patchDark : col.patch
+      }
+      if (part === 'tail' && seg >= 3) c = col.patch
       break
     case 'calico':
       c = col.white
@@ -74,6 +85,23 @@ function coatColour(g, part, p, n, J, seg, out) {
       }
       if (part === 'tail' || part === 'tailTip') c = blob > 0.5 ? col.patchA : col.patchB
       break
+    case 'masked': {
+      // tortoiseshell and white with a black head: a white muzzle and chin
+      // that sweep up one cheek, and a crooked stripe up that side of the nose
+      // to between the eyes, all running down the throat to a white chest
+      const m = noise3(p.x * 13, p.y * 13, p.z * 13, g.noise)
+      c = m > 0.56 ? col.patchA : m > 0.5 ? '#7c4a2a' : col.patchB
+      if (part === 'head' || part === 'ear') {
+        c = col.patchB
+        const cheek = hz > 0.03 && hy < -0.028 + Math.max(0, hx - 0.01) * 0.35 && hx > -0.06 && hx < 0.09
+        const blaze = hz > 0.065 && hy < 0.045 && hx > -0.004 && hx < 0.038 - (hy + 0.03) * 0.3
+        const throat = hy < -0.07 && hz > -0.03
+        if (cheek || blaze || throat) c = col.white
+      }
+      if (muzzle || under || chest || paw || (part === 'leg' && p.y < 0.07)) c = col.white
+      if (part === 'tail' || part === 'tailTip') c = seg % 2 ? col.patchA : col.patchB
+      break
+    }
     case 'tortie': {
       const m = noise3(p.x * 17, p.y * 17, p.z * 17, g.noise)
       c = m > 0.53 ? col.patchA : m > 0.46 ? '#7c4a2a' : col.patchB
@@ -95,8 +123,10 @@ function coatColour(g, part, p, n, J, seg, out) {
       break
     }
   }
+  if (part === 'ear' && col.ear) c = col.ear
+  if (part === 'collar') c = g.collar
   out.copy(colour(c))
-  if (part === 'ear' && n.z > 0.3) out.lerp(colour(g.innerEar), 0.75)
+  if (part === 'ear' && n.z > 0.3 && !col.ear) out.lerp(colour(g.innerEar), 0.75)
   // a little fake occlusion: faces that look down are darker
   out.multiplyScalar(0.82 + 0.18 * (n.y * 0.5 + 0.5))
 }
@@ -107,6 +137,7 @@ export function buildKitten(g, { shine = false } = {}) {
   const P = new Poly(rand, { skinned: true })
   const w = g.chonk
   const hs = g.head * BIG_HEAD
+  const fluff = g.fluff ?? 0 // a long coat: rounder all over, a ruff, a flat face, a brush of a tail
   const L = LEG * g.legs
   const bodyY = L + 0.045
   const J = {
@@ -123,6 +154,14 @@ export function buildKitten(g, { shine = false } = {}) {
   J.earR = ear(-1)
   let seg = 0
   const paint = (part) => (p, n, out) => coatColour(g, part, p, n, J, seg, out)
+  // one lock of long hair: a short wide cone from `at`, pointing along `dir`
+  const tuft = (at, dir, len, r, part) => {
+    dir.normalize()
+    _q.setFromUnitVectors(UP, dir)
+    _e.setFromQuaternion(_q)
+    const c = at.clone().addScaledVector(dir, len * 0.5)
+    P.cone(r, len, 4, { at: [c.x, c.y, c.z], rot: [_e.x, _e.y, _e.z], paint: paint(part), vary: 0.04 })
+  }
 
   // torso: a lathe along the spine, so stripes come out as bands
   P.bone = BONE.body
@@ -138,16 +177,45 @@ export function buildKitten(g, { shine = false } = {}) {
   // head
   P.bone = BONE.head
   const H = J.head
-  P.ico(0.13, 2, { at: [H.x, H.y, H.z], scale: [1.12 * hs, 0.86 * hs, hs], paint: paint('head'), vary: 0.02 })
+  P.ico(0.13, 2, { at: [H.x, H.y, H.z], scale: [(1.12 + 0.12 * fluff) * hs, (0.86 + 0.05 * fluff) * hs, hs], paint: paint('head'), vary: 0.02 })
   // round cheeks, two whisker pads, a button nose and a small smile
   for (const sx of [-1, 1]) {
     P.ico(0.052 * hs, 1, { at: [sx * 0.074 * hs, H.y - 0.048 * hs, H.z + 0.04 * hs], scale: [1.1, 0.85, 1], paint: paint('head'), vary: 0.02 })
-    P.ico(0.03 * hs, 1, { at: [sx * 0.02 * hs, H.y - 0.05 * hs, H.z + 0.108 * hs], scale: [1.05, 0.8, 0.9], paint: paint('muzzle'), vary: 0.01 })
+    P.ico(0.03 * hs, 1, { at: [sx * 0.02 * hs, H.y - 0.05 * hs, H.z + (0.108 - 0.012 * fluff) * hs], scale: [1.05, 0.8, 0.9], paint: paint('muzzle'), vary: 0.01 })
     P.add(new THREE.TorusGeometry(0.0095 * hs, 0.0019 * hs, 4, 6, Math.PI), {
-      at: [sx * 0.0095 * hs, H.y - 0.05 * hs, H.z + 0.135 * hs], rot: [0.12, 0, Math.PI], color: MOUTH, vary: 0,
+      at: [sx * 0.0095 * hs, H.y - 0.05 * hs, H.z + (0.135 - 0.012 * fluff) * hs], rot: [0.12, 0, Math.PI], color: MOUTH, vary: 0,
     })
   }
-  P.ico(0.0115 * hs, 1, { at: [0, H.y - 0.035 * hs, H.z + 0.134 * hs], scale: [1.25, 0.8, 0.8], color: g.nose, vary: 0 })
+  // a long coat: full round jowls, and a bib of fur under the chin
+  if (fluff > 0) {
+    // and long hair: tufts that hang down and back off the cheeks
+    for (const sx of [-1, 1])
+      for (let i = 0; i < 5; i++) {
+        const a = -0.35 - i * 0.3
+        const at = new THREE.Vector3(sx * Math.cos(a) * 0.15 * hs, Math.sin(a) * 0.11 * hs, -0.03 * hs).add(H)
+        tuft(at, new THREE.Vector3(sx * Math.cos(a) * 0.8, -0.75, -0.25), (0.055 + 0.012 * (i % 2)) * hs * fluff, 0.03 * hs, 'head')
+      }
+    for (const sx of [-1, 1])
+      P.ico(0.07 * hs * fluff, 1, { at: [sx * 0.1 * hs, H.y - 0.035 * hs, H.z - 0.02 * hs], scale: [0.9, 0.9, 0.8], paint: paint('head'), vary: 0.02 })
+    P.bone = BONE.body
+    P.ico(0.11 * fluff, 1, { at: [0, bodyY + 0.05, 0.14], scale: [w * 1.15, 0.95, 0.72], paint: paint('chest'), vary: 0.02 })
+    // a shaggy ruff over the chest, and a fringe all along the belly and flanks
+    for (let i = 0; i < 7; i++) {
+      const x = (i / 6 - 0.5) * 0.2 * w
+      tuft(new THREE.Vector3(x, bodyY - 0.02, 0.19), new THREE.Vector3(x * 2, -1, 0.35), (0.045 + 0.012 * (i % 2)) * fluff, 0.034, 'chest')
+    }
+    for (const sx of [-1, 1])
+      for (let i = 0; i < 6; i++) {
+        const z = 0.13 - i * 0.065
+        tuft(new THREE.Vector3(sx * 0.11 * w, bodyY - 0.045, z), new THREE.Vector3(sx * 0.45, -1, -0.15), (0.045 + 0.01 * (i % 2)) * fluff, 0.032, 'body')
+      }
+    P.bone = BONE.head
+  }
+  P.ico(0.0115 * hs, 1, { at: [0, H.y - 0.035 * hs, H.z + (0.134 - 0.012 * fluff) * hs], scale: [1.25, 0.8, 0.8], color: g.nose, vary: 0 })
+
+  // tufts in the ears
+  if (fluff > 0)
+    for (const at of [J.earL, J.earR]) tuft(at.clone().add(new THREE.Vector3(0, 0.025 * g.ears, 0.012)), new THREE.Vector3(0, 1, 0.5), 0.055 * g.ears * fluff, 0.016, 'chest')
 
   // ears: three-sided cones turned so one face looks forward (that face gets the pink)
   const eh = 0.16 * g.ears
@@ -161,12 +229,20 @@ export function buildKitten(g, { shine = false } = {}) {
     })
   }
 
+  // a collar, round the neck under the chin, with a little bell
+  if (g.collar) {
+    P.bone = BONE.body
+    const at = J.neck.clone()
+    P.add(new THREE.TorusGeometry(0.1 * w, 0.021, 4, 16), { at: [0, at.y - 0.035, at.z + 0.012], rot: [Math.PI / 2 - 0.75, 0, 0], paint: paint('collar'), vary: 0.02 })
+    P.ico(0.02, 1, { at: [0, at.y - 0.105, at.z + 0.085], color: '#e9c44a', vary: 0 })
+  }
+
   // legs, with haunches on the back pair and a paw on each
   const legs = [[BONE.legFL, J.shoulder, 1], [BONE.legFR, J.shoulder, -1], [BONE.legBL, J.hip, 1], [BONE.legBR, J.hip, -1]]
   for (const [bone, j, sx] of legs) {
     P.bone = bone
     const x = sx * j.x
-    P.cyl(0.042, 0.037, L, 6, { at: [x, j.y - L / 2, j.z], paint: paint('leg'), vary: 0.03 })
+    P.cyl(0.042 * (1 + 0.3 * fluff), 0.037 * (1 + 0.3 * fluff), L, 6, { at: [x, j.y - L / 2, j.z], paint: paint('leg'), vary: 0.03 })
     P.ico(0.046, 1, { at: [x, 0.026, j.z + 0.014], scale: [1, 0.6, 1.2], paint: paint('paw'), vary: 0.02 })
     if (bone >= BONE.legBL)
       P.ico(0.062, 0, { at: [x * 1.06, j.y + 0.005, j.z - 0.005], scale: [0.85 * w, 1.1, 1.15], paint: paint('haunch'), vary: 0.03 })
@@ -177,11 +253,19 @@ export function buildKitten(g, { shine = false } = {}) {
   for (let s = 0; s < TAIL; s++) {
     P.bone = BONE.tail + s
     seg = s
-    const r0 = 0.031 - s * 0.0034
+    const r0 = (0.031 - s * 0.0034) * (1 + 0.9 * fluff)
     P.cyl(r0 - 0.0034, r0, segL * 1.18, 5, { at: [0, J.tail.y + s * segL + segL * 0.5, J.tail.z], paint: paint('tail'), vary: 0.03 })
+    // a plume: tufts all round each segment, swept toward the tip
+    if (fluff > 0)
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + s
+        const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a))
+        const at = out.clone().multiplyScalar(r0 * 0.8).add(new THREE.Vector3(0, J.tail.y + s * segL + segL * 0.4, J.tail.z))
+        tuft(at, out.add(new THREE.Vector3(0, 0.9, 0)), 0.05 * fluff, 0.022, 'tail')
+      }
   }
   seg = TAIL - 1
-  P.ico(0.016, 0, { at: [0, J.tail.y + TAIL * segL - 0.004, J.tail.z], paint: paint('tailTip'), vary: 0 })
+  P.ico(0.016 * (1 + 0.9 * fluff), 0, { at: [0, J.tail.y + TAIL * segL - 0.004, J.tail.z], paint: paint('tailTip'), vary: 0 })
 
   const geometry = P.build()
 
@@ -218,7 +302,7 @@ export function buildKitten(g, { shine = false } = {}) {
   // place. Big, low and wide apart, and nearly all pupil: that is most of what
   // makes a kitten look like a kitten (slit pupils make it look like a snake).
   const E = new Poly(rand)
-  const R = new THREE.Vector3(0.13 * 1.12 * hs, 0.13 * 0.86 * hs, 0.13 * hs)
+  const R = new THREE.Vector3(0.13 * (1.12 + 0.12 * fluff) * hs, 0.13 * (0.86 + 0.05 * fluff) * hs, 0.13 * hs)
   const spots = [1, -1].map((sx) => {
     const normal = new THREE.Vector3(sx * 0.5, -0.1, 0.86).normalize()
     const side = new THREE.Vector3(0, 1, 0).cross(normal).normalize()
@@ -231,7 +315,12 @@ export function buildKitten(g, { shine = false } = {}) {
   for (const { sx, normal, side, up } of spots) {
     const iris = sx > 0 ? g.eyes.left : g.eyes.right
     // x, y and the radii are fractions of the head's size
+    const es = g.eyeSize ?? 1
     const put = (x, y, rx, ry, lift, color, sides = 16) => {
+      x *= es
+      y *= es
+      rx *= es
+      ry *= es
       const geo = new THREE.CircleGeometry(1, sides)
       const at = geo.attributes.position
       for (let i = 0; i < at.count; i++) {

@@ -497,7 +497,7 @@ export class PostKitten {
 // One of the kittens on the grass: sits, follows the dot with its eyes, wags
 // when it moves fast, and (if `swats`) takes a swipe when it comes close.
 export class WatchKitten {
-  constructor(seed, x, z, heading, { swats = false } = {}) {
+  constructor(seed, x, z, heading, { swats = false, loaf = false } = {}) {
     const { g, rig, group } = kitten(seed)
     this.g = g
     this.rig = rig
@@ -508,7 +508,7 @@ export class WatchKitten {
     this.swats = swats
     this.rand = makeRng((seed * 31 + 5) >>> 0)
     this.fidgets = new Fidgets(this.rand)
-    this.pose = Object.assign(newPose(), { sit: 1, tailCurl: 1, tailUp: 0.2 })
+    this.pose = Object.assign(newPose(), loaf ? { loaf: 1, tailCurl: 1, tailUp: 0.1 } : { sit: 1, tailCurl: 1, tailUp: 0.2 })
     this.t = this.rand.range(0, 10)
     this.reset()
   }

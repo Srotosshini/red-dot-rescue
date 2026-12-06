@@ -205,6 +205,16 @@ export const strings = {
       bicolor: (coat) => `${coat} and white`,
       spotted: (coat) => `spotted ${coat}`,
     },
+    // the real cats, by their own names. TODO copy: the coat lines
+    mine: {
+      pieni: { name: "Pieni", label: "white, brown between the ears" },
+      tigger: { name: "Tigger", label: "ginger and white" },
+      piku: { name: "Piku", label: "grey persian" },
+      killua: { name: "Killua", label: "black" },
+      fizzy: { name: "Fizzy", label: "brown tabby persian" },
+      miwa: { name: "Miwa", label: "white persian" },
+      cyan: { name: "Cyan", label: "calico, hot pink collar" },
+    },
     names: [
       "Mochi", "Biscuit", "Pepper", "Noodle", "Tofu", "Pickle", "Waffles", "Bean", "Sprout", "Clementine",
       "Pumpkin", "Dumpling", "Miso", "Olive", "Marble", "Socks", "Pixel", "Nugget", "Juniper", "Toast",

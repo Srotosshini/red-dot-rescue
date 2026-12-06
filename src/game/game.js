@@ -10,7 +10,7 @@ import { dispose } from '../core/lowpoly.js'
 import { LEVELS, DEMO } from '../world/levels.js'
 import { buildLevel } from '../world/level.js'
 import { Weather } from '../world/weather.js'
-import { makeGenome, TRAITS } from './genome.js'
+import { makeGenome, TRAITS, MY_CATS, catSeed } from './genome.js'
 import { Kitten } from './kitten.js'
 import { Laser } from './laser.js'
 import { Box, Basket, Food, Vacuum, Flutter, Gate, Cup, Hideout, Flood, Channel } from './objects.js'
@@ -101,12 +101,15 @@ export class Game {
     this.flood = def.flood ? add(new Flood(def.flood, level)) : null
     this.channels = level.shapes.filter((s) => s.k === 'channel').map((s) => add(new Channel(s, rand)))
 
-    // kittens: new ones every attempt, so every rescue fills the album differently
+    // kittens: the real cats, in a new order every attempt, then new ones if
+    // a level has room for more
     this.kittens = []
-    const names = new Set()
+    const cats = rand.shuffle([...MY_CATS])
+    const names = new Set(MY_CATS.map((id) => strings.kittens.mine[id].name))
     const slots = menu ? [] : demo ? DEMO.kittens.map((at, i) => ({ at, trait: ['plain', 'chaotic', 'plain', 'shy', 'plain', 'greedy', 'plain'][i] })) : def.kittens
-    for (const slot of slots) {
-      const g = makeGenome((rand() * 4294967296) >>> 0, slot.trait ?? 'plain', names)
+    slots.forEach((slot, n) => {
+      const seed = n < cats.length ? catSeed(cats[n]) : (rand() * 4294967296) >>> 0
+      const g = makeGenome(seed, slot.trait ?? 'plain', names)
       names.add(g.name)
       const k = new Kitten(g, { shine: dark })
       this.root.add(k.group)
@@ -128,7 +131,7 @@ export class Game {
         if (slot.asleep) k.asleep()
       }
       this.kittens.push(k)
-    }
+    })
 
     this.root.add(this.laser.group)
     this.laser.setStrength(level.theme.laser, dark ? 7.5 : 3.5)

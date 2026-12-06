@@ -51,7 +51,14 @@ function weighted(rng, list) {
   return list[list.length - 1]
 }
 
+// A kitten from its number: one of the real cats if the number is theirs,
+// otherwise a new one rolled from it.
 export function makeGenome(seed, trait = 'plain', avoidNames = new Set()) {
+  const mine = MY_CATS.find((id) => MINE[id].seed === seed)
+  return mine ? myCat(mine, trait) : rollGenome(seed, trait, avoidNames)
+}
+
+function rollGenome(seed, trait = 'plain', avoidNames = new Set()) {
   const rng = makeRng(seed)
   const pattern = weighted(rng, PATTERNS)
   const coatId = rng.pick(pattern.coats)
@@ -121,6 +128,44 @@ export function makeGenome(seed, trait = 'plain', avoidNames = new Set()) {
     fears: rng.pick(FEARS),
     talent: rng.pick(TALENTS),
   }
+}
+
+// The real cats. Each is an ordinary genome with the coat, eyes and build
+// set by hand; `fluff` (0 to 1) is a long coat, `collar` a colour. Their
+// seeds are fixed, so a card for one of them always draws the same cat.
+const MINE = {
+  pieni: { seed: 7001, pattern: 'van', coat: 'white', eyes: 4, patch: '#7d6a58', patchDark: '#4f4238', chonk: 1.0, ears: 1.15, head: 1.0 },
+  tigger: { seed: 7002, pattern: 'bicolor', coat: 'ginger', eyes: 4, chonk: 1.32, size: 1.1, head: 1.02, ears: 0.95, legs: 0.95, eyeSize: 0.88, pitch: 0.8 },
+  piku: { seed: 7003, pattern: 'solid', coat: 'grey', base: '#76787f', light: '#9a9ca3', eyes: 2, fluff: 1, chonk: 1.25, size: 1.08, ears: 0.72, head: 1.06, legs: 0.9 },
+  killua: { seed: 7004, pattern: 'solid', coat: 'black', eyes: 3, size: 0.78, head: 1.1, ears: 1.15, chonk: 0.95, legs: 0.95, pitch: 1.3 },
+  fizzy: { seed: 7005, pattern: 'tabby', coat: 'brown', eyes: 5, fluff: 0.6, size: 0.86, chonk: 1.15, ears: 1.0, head: 1.08, pitch: 1.2 },
+  miwa: { seed: 7006, pattern: 'solid', coat: 'white', eyes: 2, fluff: 1, chonk: 1.22, ears: 0.72, head: 1.06, legs: 0.9, light: '#ffffff' },
+  cyan: { seed: 7007, pattern: 'masked', coat: 'white', eyes: 4, ear: '#2c2a31', collar: '#ff2f9c', chonk: 1.05, ears: 1.05 },
+}
+export const MY_CATS = Object.keys(MINE)
+export const catSeed = (id) => MINE[id].seed
+
+export function myCat(id, trait = 'plain') {
+  const m = MINE[id]
+  const g = rollGenome(m.seed, trait)
+  const coat = COATS[m.coat]
+  Object.assign(g, {
+    id,
+    name: strings.kittens.mine[id].name,
+    label: strings.kittens.mine[id].label,
+    pattern: m.pattern,
+    coat: m.coat,
+    colours: { ...g.colours, base: m.base ?? coat.base, dark: coat.dark, light: m.light ?? coat.light, patchA: '#dd8740', patchB: '#2c2a31', patch: m.patch, patchDark: m.patchDark, ear: m.ear },
+    eyes: { label: EYES[m.eyes].label, left: EYES[m.eyes].color, right: EYES[m.eyes].color },
+    fluff: m.fluff ?? 0,
+    collar: m.collar ?? null,
+    eyeSize: m.eyeSize ?? 1,
+  })
+  for (const k of ['size', 'chonk', 'head', 'ears', 'legs', 'pitch']) if (m[k] !== undefined) g[k] = m[k]
+  const dark = m.coat === 'black' || m.coat === 'grey'
+  g.nose = dark ? '#5b4047' : '#e88f96'
+  g.innerEar = dark ? '#a8737a' : '#f2a9ad'
+  return g
 }
 
 export function eyeLabel(g) {
